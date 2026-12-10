@@ -23,6 +23,7 @@
       coins: 0,
       progress: {},  // { village: { v1: { stars: 3, best: 95 } } }
       weakWords: [],
+      daily: { last: '', xp: 0 },
       createdAt: now,
       updatedAt: now
     };
@@ -48,6 +49,10 @@
       coins: Number.isFinite(data.coins) && data.coins >= 0 ? Math.floor(data.coins) : 0,
       progress: data.progress && typeof data.progress === 'object' ? data.progress : {},
       weakWords: Array.isArray(data.weakWords) ? data.weakWords : [],
+      daily: {
+        last: /^\d{4}-\d{2}-\d{2}$/.test(data.daily?.last || '') ? data.daily.last : '',
+        xp: Number.isSafeInteger(data.daily?.xp) && data.daily.xp >= 0 ? data.daily.xp : 0
+      },
       createdAt: data.createdAt || d.createdAt,
       updatedAt: data.updatedAt || d.updatedAt
     };
@@ -105,6 +110,10 @@
     return repair(JSON.parse(json));
   }
 
+  function dateKey(now = new Date()) {
+    return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(x => String(x).padStart(2, '0')).join('-');
+  }
+
   // ---------- Public API ----------
   window.RQSave = {
     storageOK,
@@ -114,6 +123,15 @@
     setPlayer(player) { state.player = player; write(); },
     setSetting(name, value) { state.settings[name] = value; write(); },
     addCoins(n) { state.coins = Math.max(0, state.coins + Math.floor(n)); write(); },
+    dailyDone: () => state.daily.last === dateKey(),
+    dailyXP: () => state.daily.xp,
+    completeDaily() {
+      const today = dateKey();
+      if (state.daily.last >= today) return false;
+      state.daily = {last:today, xp:state.daily.xp + 50};
+      write();
+      return true;
+    },
 
     // Weak words: things a student got wrong (used later by the Review Cave).
     // item = { key, en, jp, kind } – the newest 150 are kept.

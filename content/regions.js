@@ -8,6 +8,7 @@
               false = shows "Coming soon"
    boss:      true  = boss stage (unlocks by stars, not by
               clearing the previous stage)
+   requires:  prior region whose boss must be cleared
    needStars: stars needed in this region to unlock the boss
    ========================================================= */
 
@@ -39,8 +40,15 @@ window.RQ_REGIONS = [
     skill: 'Building sentences',
     skillJp: '文をつくる',
     color: '#2EAD6B',
-    open: false,
-    stages: []
+    open: true,
+    requires: 'village',
+    stages: [
+      { id: 'f1', name: 'Word Order', jp: '語順' },
+      { id: 'f2', name: 'Missing Words', jp: '空らんに入ることば' },
+      { id: 'f3', name: 'Sentence Match', jp: '文と絵をあわせよう' },
+      { id: 'f4', name: 'Fix the Sentence', jp: '文をなおそう' },
+      { id: 'fboss', name: 'Forest Challenge', jp: '森のチャレンジ', boss: true, needStars: 8 }
+    ]
   },
   {
     id: 'mountain',
@@ -49,8 +57,15 @@ window.RQ_REGIONS = [
     skill: 'Short stories',
     skillJp: '短いお話',
     color: '#6C8EBF',
-    open: false,
-    stages: []
+    open: true,
+    requires: 'forest',
+    stages: [
+      { id: 'm1', name: 'Story Details', jp: 'くわしく読もう' },
+      { id: 'm2', name: 'Story Order', jp: 'お話の順番' },
+      { id: 'm3', name: 'Read the Clues', jp: '手がかりを読もう' },
+      { id: 'm4', name: 'Story Detective', jp: 'お話のなぞとき' },
+      { id: 'mboss', name: 'Summit Story', jp: '山頂のチャレンジ', boss: true, needStars: 8 }
+    ]
   },
   {
     id: 'castle',
@@ -59,7 +74,14 @@ window.RQ_REGIONS = [
     skill: 'Reading challenges',
     skillJp: '読みのチャレンジ',
     color: '#8E6CDB',
-    open: false,
-    stages: []
+    open: true,
+    requires: 'mountain',
+    stages: [
+      { id: 'c1', name: 'Menus & Notices', jp: 'メニューとお知らせ' },
+      { id: 'c2', name: 'Schedules', jp: '予定表' },
+      { id: 'c3', name: 'Messages', jp: 'メッセージ' },
+      { id: 'c4', name: 'Compare Two Sources', jp: '２つの情報をくらべよう' },
+      { id: 'cboss', name: 'Final Castle Quest', jp: 'お城の最終クエスト', boss: true, needStars: 8 }
+    ]
   }
 ];

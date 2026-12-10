@@ -195,10 +195,31 @@
     castle:   { x: 80, y: 27 }    // snowy castle
   };
 
-  // XP / level are worked out from stars (nothing extra is saved):
-  // 1 star = 10 XP, every 100 XP = 1 level.
+  // Existing star XP is unchanged; daily bonus XP is added separately.
   function playerXP() {
-    return REGIONS.reduce((sum, r) => sum + S.regionStars(r.id), 0) * 10;
+    return REGIONS.reduce((sum, r) => sum + S.regionStars(r.id), 0) * 10 + S.dailyXP();
+  }
+
+  function bossCleared(region) {
+    const boss = region?.stages.find(s => s.boss);
+    return !!(boss && S.getStage(region.id, boss.id)?.stars > 0);
+  }
+  function isRegionOpen(region) {
+    return !!(region?.open && (!region.requires || bossCleared(REGIONS.find(r => r.id === region.requires))));
+  }
+  function regionLock(region) {
+    const prev = REGIONS.find(r => r.id === region.requires);
+    return prev ? 'Clear ' + prev.stages.find(s => s.boss).name + ' first.' : 'This region is locked.';
+  }
+  function selectTab(id) {
+    document.querySelectorAll('.game-tab').forEach(b => {
+      const active = b.dataset.tab === id;
+      b.classList.toggle('on', active);
+      if(active) b.setAttribute('aria-current','page');
+      else b.removeAttribute('aria-current');
+    });
+    $('world-panel').classList.toggle('hidden', id !== 'map');
+    $('quest-book').classList.toggle('hidden', id === 'map');
   }
 
   function openMap() {
@@ -212,11 +233,16 @@
     $('top-xp').textContent = `${xp % 100} / 100`;
     $('top-xpbar').style.width = (xp % 100) + '%';
 
+    const daily = S.dailyDone();
+    $('daily-count').textContent = daily ? '1 / 1' : '0 / 1';
+    $('daily-reward').textContent = daily ? '✅ +50 XP earned today' : '💎 +50 XP';
+    selectTab('map');
     $('world-map').innerHTML = REGIONS.map((r, i) => {
       const p = SPOTS[r.id]; if (!p) return '';
       const max = r.stages.length * 3;
-      const sub = r.open ? `⭐ ${S.regionStars(r.id)} / ${max}` : '🔒 Locked';
-      return `<button class="region-spot ${r.open ? 'open' : 'locked'}" data-id="${r.id}" style="left:${p.x}%;top:${p.y}%">
+      const open = isRegionOpen(r);
+      const sub = open ? `⭐ ${S.regionStars(r.id)} / ${max}` : '🔒 Locked';
+      return `<button class="region-spot ${open ? 'open' : 'locked'}" data-id="${r.id}" style="left:${p.x}%;top:${p.y}%">
         <span class="region-label"><span class="region-num">${i + 1}</span>${escapeHTML(r.name)}</span>
         <span class="region-sub">${sub}</span></button>`;
     }).join('');
@@ -224,7 +250,7 @@
     // Phones: the map is wider than the screen, so scroll to the newest open region
     const vp = $('map-viewport'), stage = $('world-map');
     if (stage.offsetWidth > vp.clientWidth) {
-      const last = [...REGIONS].reverse().find((r) => r.open && SPOTS[r.id]);
+      const last = [...REGIONS].reverse().find((r) => isRegionOpen(r) && SPOTS[r.id]);
       const x = last ? SPOTS[last.id].x / 100 : 0.3;
       vp.scrollLeft = stage.offsetWidth * x - vp.clientWidth / 2;
     }
@@ -232,25 +258,29 @@
   $('world-map').onclick = (e) => {
     const b = e.target.closest('.region-spot'); if (!b) return;
     const r = REGIONS.find((x) => x.id === b.dataset.id);
-    if (!r.open) { toast(`${r.name} is coming soon! もうすぐオープン！`); return; }
+    if (!isRegionOpen(r)) { toast(regionLock(r)); return; }
     openRegion(r.id);
   };
   document.querySelector('.game-tabs').onclick = (e) => {
-    const b = e.target.closest('.game-tab'); if (!b || b.dataset.tab === 'map') return;
-    toast('🛠️ Coming soon! もうすぐ追加します。');
+    const b = e.target.closest('.game-tab'); if (!b) return;
+    if (b.dataset.tab === 'map') { openMap(); return; }
+    selectTab(b.dataset.tab);
+    window.RQBook.open(b.dataset.tab);
   };
 
   // ---------------- Region ----------------
   let currentRegion = null;
   function isStageOpen(region, index) {
     const stage = region.stages[index];
-    if (stage.boss) return S.regionStars(region.id) >= (stage.needStars || 0);
+    if (stage.boss) return S.regionStars(region.id) >= (stage.needStars || 0)
+      && (region.id === 'village' || region.stages.filter(s => !s.boss).every(s => S.getStage(region.id, s.id)?.stars > 0));
     if (index === 0) return true;
     const prev = S.getStage(region.id, region.stages[index - 1].id);
     return !!(prev && prev.stars > 0);
   }
   function openRegion(regionId) {
     const r = REGIONS.find((x) => x.id === regionId);
+    if (!r || !isRegionOpen(r)) { if (r) toast(regionLock(r)); return; }
     currentRegion = r;
     const jp = S.get().settings.jpHints;
     document.documentElement.style.setProperty('--region-color', r.color);
@@ -269,7 +299,7 @@
         <span class="stage-num">${label}</span>
         <span class="stage-name">${escapeHTML(st.name)}</span>
         ${jp ? `<small>${st.jp}</small>` : ''}
-        ${open ? `<span class="stage-stars">${starsHTML(rec ? rec.stars : 0)}</span>` : `<span class="stage-lock">${lockInfo}</span>`}
+        ${open ? `<span class="stage-stars" role="img" aria-label="${rec ? rec.stars : 0} of 3 stars">${starsHTML(rec ? rec.stars : 0)}</span>` : `<span class="stage-lock">${lockInfo}</span>`}
       </button>`;
     }).join('');
     show('screen-region');
@@ -279,7 +309,7 @@
     const i = +b.dataset.index;
     if (!isStageOpen(currentRegion, i)) {
       const stage = currentRegion.stages[i];
-      toast(stage.boss ? `Collect ${stage.needStars} stars in Word Village! ことばの村で星を${stage.needStars}こあつめよう！`
+      toast(stage.boss ? `Clear the practice stages and collect ${stage.needStars} stars. 星を${stage.needStars}こあつめよう！`
         : 'Clear the stage before this one first! まえのステージをクリアしよう！');
       return;
     }
@@ -299,6 +329,8 @@
     $('modal-settings').classList.add('hidden');
     // refresh whichever screen is showing (text size / hints may change)
     if (!$('screen-region').classList.contains('hidden') && currentRegion) openRegion(currentRegion.id);
+    const tab = document.querySelector('.game-tab.on')?.dataset.tab;
+    if (!$('screen-map').classList.contains('hidden') && tab && tab !== 'map') window.RQBook.open(tab);
   }
   document.addEventListener('click', (e) => {
     if (e.target.closest('.js-open-settings')) openSettings();
@@ -385,7 +417,7 @@
   // ---------------- Shared helpers for engine.js ----------------
   window.RQApp = {
     show, toast, speak, confirmBox, escapeHTML, starsHTML, isStageOpen,
-    openMap,
+    openMap, isRegionOpen, regionLock, bossCleared, playerXP,
     openRegion: (id) => openRegion(id || (currentRegion && currentRegion.id))
   };
 

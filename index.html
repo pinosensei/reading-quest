@@ -6,7 +6,7 @@
   <title>Reading Quest</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=M+PLUS+Rounded+1c:wght@500;700;800&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=word-village">
+  <link rel="stylesheet" href="style.css?v=full-quest">
 </head>
 <body>
 
@@ -52,11 +52,11 @@
     <header class="game-bar">
       <div class="game-logo">📖 Reading Quest<small>English Reading Adventure</small></div>
       <nav class="game-tabs">
-        <button class="game-tab on" data-tab="map">🗺️ <span>World Map</span></button>
-        <button class="game-tab" data-tab="missions">📜 <span>Missions</span></button>
-        <button class="game-tab" data-tab="vocab">🃏 <span>Vocabulary</span></button>
-        <button class="game-tab" data-tab="progress">📊 <span>Progress</span></button>
-        <button class="game-tab" data-tab="achievements">🏆 <span>Achievements</span></button>
+        <button class="game-tab on" data-tab="map" aria-label="World Map">🗺️ <span>World Map</span></button>
+        <button class="game-tab" data-tab="missions" aria-label="Missions">📜 <span>Missions</span></button>
+        <button class="game-tab" data-tab="vocab" aria-label="Vocabulary">🃏 <span>Vocabulary</span></button>
+        <button class="game-tab" data-tab="progress" aria-label="Progress">📊 <span>Progress</span></button>
+        <button class="game-tab" data-tab="achievements" aria-label="Achievements">🏆 <span>Achievements</span></button>
       </nav>
       <div class="game-bar-right">
         <div class="coin-pill">🪙 <span id="top-coins">0</span></div>
@@ -64,6 +64,7 @@
       </div>
     </header>
 
+    <div id="world-panel" class="world-panel">
     <div id="map-viewport" class="map-viewport">
       <div id="world-map" class="map-stage"></div>
     </div>
@@ -86,9 +87,11 @@
 
     <div class="daily-card">
       <h3>📅 Daily Quest <small>きょうのクエスト</small></h3>
-      <div class="daily-row"><span>📖 Clear 1 stage today</span><span>0 / 1</span></div>
-      <div class="daily-reward">💎 +50 XP · coming soon</div>
+      <div class="daily-row"><span>📖 Clear 1 stage today</span><span id="daily-count">0 / 1</span></div>
+      <div id="daily-reward" class="daily-reward">💎 +50 XP</div>
     </div>
+    </div>
+    <div id="quest-book" class="quest-book hidden" aria-live="off"></div>
   </section>
 
   <!-- ============ REGION ============ -->
@@ -134,7 +137,9 @@
       <div id="result-stars" class="result-stars"></div>
       <p id="result-detail" class="result-detail"></p>
       <div id="result-coins" class="result-coins"></div>
+      <p id="result-daily" class="result-daily hidden"></p>
       <div class="result-buttons">
+        <button id="btn-next-region" class="btn btn-primary btn-big hidden"></button>
         <button id="btn-next-stage" class="btn btn-primary btn-big">Next stage ▶ <small>つぎへ</small></button>
         <button id="btn-retry" class="btn btn-secondary btn-big">🔁 Try again <small>もういちど</small></button>
         <button id="btn-to-stages" class="btn btn-ghost">Stage list <small>ステージいちらん</small></button>
@@ -209,11 +214,16 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="content/regions.js"></script>
+  <script src="content/regions.js?v=full-quest"></script>
   <script src="content/words.js"></script>
-  <script src="save.js"></script>
-  <script src="game.js?v=word-village"></script>
-  <script src="stages.js?v=word-village"></script>
-  <script src="engine.js?v=word-village"></script>
+  <script src="save.js?v=full-quest"></script>
+  <script src="game.js?v=full-quest"></script>
+  <script src="stages.js?v=full-quest"></script>
+  <script src="content/forest.js?v=full-quest"></script>
+  <script src="content/mountain.js?v=full-quest"></script>
+  <script src="content/castle.js?v=full-quest"></script>
+  <script src="advanced-stages.js?v=full-quest"></script>
+  <script src="quest-book.js?v=full-quest"></script>
+  <script src="engine.js?v=full-quest"></script>
 </body>
 </html>

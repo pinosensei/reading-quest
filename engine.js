@@ -54,6 +54,7 @@
       APP.toast('🛠️ This stage is coming soon! もうすぐあそべます。');
       return;
     }
+    if (!APP.isRegionOpen(region) || !APP.isStageOpen(region, region.stages.indexOf(stage))) return;
     const st = S.get();
     const questions = maker({
       sound: st.settings.sound && 'speechSynthesis' in window,
@@ -92,7 +93,12 @@
     const canSay = q.kind === 'listen' && q.say;
     $('btn-listen').classList.toggle('hidden', !(canSay || q.canReplay));
 
-    if (q.type === 'spell') {
+    $('screen-play').classList.toggle('reading-task', !!q.reading);
+    if (q.type === 'order') {
+      $('play-choices').className = 'play-choices order';
+      run.order = [];
+      drawOrder(q);
+    } else if (q.type === 'spell') {
       $('play-choices').className = 'play-choices spell';
       $('play-choices').innerHTML = `
         <form class="spell-form" novalidate>
@@ -114,7 +120,7 @@
          <div class="build-tiles">${q.tiles.map((t) =>
            `<button class="tile" data-value="${APP.escapeHTML(t)}">${APP.escapeHTML(t)}</button>`).join('')}</div>`;
     } else {
-      $('play-choices').className = 'play-choices' + (q.big ? ' big' : '') + (q.pics ? ' pics' : '');
+      $('play-choices').className = 'play-choices' + (q.big ? ' big' : '') + (q.pics ? ' pics' : '') + (q.reading ? ' reading-choices' : '');
       $('play-choices').innerHTML = q.choices.map((c) =>
         `<button class="choice-btn" data-value="${APP.escapeHTML(c)}">${APP.escapeHTML(c)}</button>`).join('');
     }
@@ -147,6 +153,10 @@
     if (!run || run.locked) return;
     const q = run.questions[run.index];
     const value = btn.dataset.value;
+    if (q.reading) {
+      gradeReading(q, btn, value);
+      return;
+    }
 
     if (value === q.answer) {
       run.locked = true;
@@ -187,6 +197,67 @@
     run.mistakes++;
     if (q.weak) run.missed.push(q.weak);
   }
+
+  function appendContinue() {
+    const jp = S.get().settings.jpHints;
+    const wrap = $('play-choices');
+    wrap.insertAdjacentHTML('beforeend',
+      '<button class="btn btn-primary answer-next" type="button">Continue' +
+      (jp ? ' <small>つぎへ</small>' : '') + '</button>');
+    // Keep the feedback visible for the student, without a timed advance.
+    wrap.querySelector('.answer-next').focus({preventScroll:true});
+  }
+
+  function gradeReading(q, btn, value) {
+    const good = value === q.answer;
+    run.locked = true;
+    $('play-choices').querySelectorAll('.choice-btn').forEach((b) => {
+      b.disabled = true;
+      if (b.dataset.value === q.answer) b.classList.add(good ? 'correct' : 'show-answer');
+    });
+    if (!good) { btn.classList.add('wrong'); countMistake(q); }
+    $('play-feedback').textContent = good ? 'Correct! ⭕' : 'Correct answer: ' + q.answer;
+    $('play-feedback').className = 'play-feedback ' + (good ? 'good' : 'bad');
+    beep(good ? 'good' : 'bad');
+    appendContinue();
+  }
+
+  function drawOrder(q, focus) {
+    const jp = S.get().settings.jpHints;
+    const wrap = $('play-choices');
+    const label = (en, ja) => en + (jp ? ' <small>' + ja + '</small>' : '');
+    wrap.innerHTML =
+      '<div class="order-work"><div class="order-note">' + label('Your sentence','できた文') + '</div>' +
+      '<div class="order-row" aria-label="Your sentence">' +
+      (run.order.length ? run.order.map((i) => '<button type="button" class="word-tile placed" data-take="'+i+
+        '" aria-label="Remove '+APP.escapeHTML(q.tiles[i])+'">'+APP.escapeHTML(q.tiles[i])+'</button>').join('') :
+        '<span class="order-empty">' + label('Tap words below','下のことばをタップ') + '</span>') +
+      '</div></div><div class="order-bank" aria-label="Available words">' +
+      q.tiles.map((t, i) => '<button type="button" class="word-tile" data-word="'+i+'"'+
+        (run.order.includes(i) ? ' disabled' : '')+'>'+APP.escapeHTML(t)+'</button>').join('') +
+      '</div><div class="order-controls"><button type="button" class="btn btn-ghost order-undo" '+
+      (!run.order.length ? 'disabled' : '')+'>'+ label('Undo','もどす')+
+      '</button><button type="button" class="btn btn-primary order-check" '+
+      (run.order.length !== q.tiles.length ? 'disabled' : '')+'>'+label('Check','かくにん')+'</button></div>';
+    if (focus === 'bank') {
+      (wrap.querySelector('.word-tile[data-word]:not(:disabled)') || wrap.querySelector('.order-check')).focus({preventScroll:true});
+    }
+  }
+
+  function gradeOrder(q) {
+    if (run.order.length !== q.tiles.length) return;
+    const good = run.order.map(i=>q.tiles[i]).join(' ') === q.answer;
+    run.locked = true;
+    $('play-choices').querySelectorAll('button').forEach(b=>{ b.disabled=true; });
+    $('play-choices').querySelector('.order-work').classList.add(good ? 'order-right' : 'order-wrong');
+    if (!good) countMistake(q);
+    $('play-feedback').textContent = (good ? 'Correct! ⭕ ' : 'Correct order: ') + q.answer;
+    $('play-feedback').className = 'play-feedback ' + (good ? 'good' : 'bad');
+    beep(good ? 'good' : 'bad');
+    if (q.say) APP.speak(q.say);
+    appendContinue();
+  }
+
   function checkSpelling(form) {
     if (!run || run.locked) return;
     const q = run.questions[run.index];
@@ -263,45 +334,69 @@
   // ---------- result ----------
   function finish() {
     const { region, stage, mistakes, missed } = run;
-    const stars = starsFor(mistakes);
     const total = run.questions.length;
     const score = Math.round(((total - mistakes) / total) * 100);
+    const stars = region.id === 'village' ? starsFor(mistakes)
+      : score >= 80 ? 3 : score >= 60 ? 2 : !stage.boss && score >= 50 ? 1 : 0;
     const before = S.getStage(region.id, stage.id);
     const firstThree = stars === 3 && !(before && before.stars === 3);
     const coins = stars * 5 + (firstThree ? 10 : 0);
 
     S.recordStage(region.id, stage.id, stars, score);
-    S.addCoins(coins);
+    if (coins) S.addCoins(coins);
+    const daily = stars > 0 && S.completeDaily();
     missed.forEach((w) => S.addWeak(w));
 
     $('play-bar-fill').style.width = '100%';
     $('result-stage').textContent = (stage.boss ? '👑 ' : '') + stage.name;
-    $('result-title').innerHTML = stage.boss ? 'Village Boss cleared! <small>村のボスクリア！</small>'
+    $('result-title').innerHTML = !stars ? 'Try again! <small>もういちどチャレンジ！</small>'
+      : stage.id === 'cboss' ? 'Adventure complete! <small>ぼうけんクリア！</small>'
+      : stage.boss ? APP.escapeHTML(stage.name) + ' cleared! <small>チャレンジクリア！</small>'
       : stars === 3 ? 'Amazing! <small>すばらしい！</small>'
       : stars === 2 ? 'Great job! <small>よくできました！</small>'
       : 'Stage clear! <small>クリア！</small>';
     $('result-stars').innerHTML = [1, 2, 3].map((n) =>
       `<span class="big-star ${n <= stars ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</span>`).join('');
     $('result-detail').textContent = `Correct: ${total - mistakes} / ${total}` + (mistakes ? `  ・  Mistakes: ${mistakes}` : '  ・  No mistakes! 🎉');
+    if (!stars) $('result-detail').textContent += stage.boss ? '  ・  Pass: 60%' : '  ・  Pass: 50%';
+    $('result-daily').textContent = daily ? '📅 Daily Quest complete: +50 XP' : '';
+    $('result-daily').classList.toggle('hidden', !daily);
+    const nextRegion = stars && window.RQ_REGIONS.find(r => stage.boss && r.requires === region.id && APP.isRegionOpen(r));
+    $('btn-next-region').classList.toggle('hidden', !nextRegion && !(stage.id === 'cboss' && stars));
+    $('btn-next-region').textContent = nextRegion ? 'Explore ' + nextRegion.name : 'Back to the world map';
+    run.nextRegionId = nextRegion ? nextRegion.id : null;
     $('result-coins').innerHTML = `🪙 +${coins}` + (firstThree ? ' <small>(⭐⭐⭐ bonus +10)</small>' : '');
 
     // Is there a next stage, and is it open now?
     const i = region.stages.indexOf(stage);
     const nextStage = region.stages[i + 1];
-    const canNext = nextStage && APP.isStageOpen(region, i + 1) && !!window.RQ_STAGES[nextStage.id];
+    const canNext = stars && nextStage && APP.isStageOpen(region, i + 1) && !!window.RQ_STAGES[nextStage.id];
     $('btn-next-stage').classList.toggle('hidden', !canNext);
     run.nextStageId = canNext ? nextStage.id : null;
 
     APP.show('screen-result');
-    beep('win');
-    APP.speak(stars === 3 ? 'Amazing!' : stars === 2 ? 'Great job!' : 'Stage clear!');
+    beep(stars ? 'win' : 'bad');
+    APP.speak(!stars ? 'Try again!' : stars === 3 ? 'Amazing!' : stars === 2 ? 'Great job!' : 'Stage clear!');
   }
 
   // ---------- buttons ----------
   $('play-choices').onclick = (e) => {
     const b = e.target.closest('.choice-btn'); if (b) answer(b);
     const t = e.target.closest('.tile'); if (t && !t.disabled) buildTap(t);
-    if (e.target.closest('.spell-next') && run && run.locked) {
+    if (!run) return;
+    const q = run.questions[run.index];
+    if (e.target.closest('.answer-next') && run.locked) { next(); return; }
+    if (q?.type === 'order' && !run.locked) {
+      const w = e.target.closest('[data-word]'), placed = e.target.closest('[data-take]');
+      if (w && !w.disabled) run.order.push(+w.dataset.word);
+      else if (placed) run.order = run.order.filter(i=>i !== +placed.dataset.take);
+      else if (e.target.closest('.order-undo')) run.order.pop();
+      else if (e.target.closest('.order-check')) { gradeOrder(q); return; }
+      else return;
+      drawOrder(q, 'bank');
+      return;
+    }
+    if (e.target.closest('.spell-next') && run.locked) {
       next();
       $('spell-answer')?.focus({ preventScroll: true });
     }
@@ -325,13 +420,14 @@
     }
     start(run.region.id, run.nextStageId);
   };
-  $('btn-to-stages').onclick = () => APP.openRegion();
+  $('btn-to-stages').onclick = () => APP.openRegion(run.region.id);
+  $('btn-next-region').onclick = () => run.nextRegionId ? APP.openRegion(run.nextRegionId) : APP.openMap();
 
   // Keyboard: 1-4 to answer (for PC)
   document.addEventListener('keydown', (e) => {
     if ($('screen-play').classList.contains('hidden')) return;
     const q = run && run.questions[run.index];
-    if (!q || q.type === 'spell' || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (!q || q.type === 'spell' || q.type === 'order' || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
     if (q && q.type === 'build' && /^[a-z]$/i.test(e.key)) {   // PC: type the letters
       const key = e.key.toLowerCase();
       buildTap([...document.querySelectorAll('.tile:not(.used)')].find((t) => t.dataset.value === key) || null);
