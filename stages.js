@@ -337,13 +337,101 @@
     });
   }
 
+  // Keep the picture rounds to words that can be represented clearly.
+  // Broader/abstract vocabulary remains available in Quick Words.
+  const VILLAGE_PICTURES = {
+    starter: 'cat dog bird fish rabbit bear lion tiger monkey pig cow horse duck frog fox panda elephant mouse snake bee ant owl penguin zebra apple banana egg milk bread rice cake pizza grapes lemon peach carrot tomato corn cookie candy cheese onion orange strawberry sandwich pen pencil book bag chair ruler notebook clock scissors map computer ball hat bed box key bus car bike train house sun moon star tree flower rain snow phone umbrella shoes shirt boat swim dance sleep walk ski',
+    lv1: 'morning night homework bath brush clean wash listen watch school library hospital station restaurant shop beach city mountain classroom museum mother father friend student baby family math science music art history club',
+    lv2: 'airport ticket passport hotel country arrive souvenir luggage invite finish choose worry grow cloudy windy spring summer autumn winter forest ocean island earth festival message idea goal excited surprised strong',
+    lv3: 'energy peace culture language technology community tradition information population disaster recycle plastic protect reduce increase discover respect research agree disagree memory success courage global'
+  };
+  const html = (value) => window.RQApp.escapeHTML(value);
+  const wordCard = (w) => `<div class="prompt-word">${html(w.en)}</div>`;
+  const pictureCard = (w) => `<div class="prompt-pic" role="img" aria-label="${html(w.jp)}">${html(w.pic)}</div>`;
+
+  function villagePool(opts) {
+    const names = new Set((VILLAGE_PICTURES[opts.level] || VILLAGE_PICTURES.starter).split(' '));
+    return window.RQWords.list(opts.level).filter((w) => names.has(w.en) && w.pic);
+  }
+
+  function matchVocabulary(w, pool, opts, reverse = false, hard = false) {
+    const available = pool.filter((x) => x.en !== w.en && x.pic !== w.pic);
+    const seen = new Set([w.pic]);
+    const others = [];
+    const distractors = hard ? shuffle(available.filter((x) => x.theme === w.theme)) : [];
+    for (const item of distractors.concat(shuffle(available))) {
+      if (!seen.has(item.pic)) { others.push(item); seen.add(item.pic); }
+      if (others.length === 3) break;
+    }
+    return {
+      kind: 'look', say: w.en, ...(opts.sound ? { sayOnCorrect: w.en } : {}),
+      instruction: reverse ? 'Read and tap the picture.' : 'Look at the picture. Find the word.',
+      instructionJp: reverse ? 'たんごをよんで、絵をえらぼう。' : '絵を見て、ぴったりのたんごをえらぼう。',
+      prompt: reverse ? wordCard(w) : pictureCard(w),
+      choices: shuffle([w, ...others]).map((x) => reverse ? x.pic : x.en),
+      answer: reverse ? w.pic : w.en,
+      pics: reverse, reveal: w.en, weak: weakWord(w)
+    };
+  }
+
+  function spellVocabulary(w, opts) {
+    return {
+      type: 'spell', kind: 'look', say: w.en, canReplay: opts.sound,
+      instruction: 'Look and type the word.', instructionJp: '絵を見て、英語で入力しよう。',
+      prompt: pictureCard(w) + (opts.jpHints ? `<div class="prompt-jp">${html(w.jp)}</div>` : ''),
+      answer: w.en, weak: weakWord(w)
+    };
+  }
+
+  function missingLetter(w, opts) {
+    const pos = 1 + rand(w.en.length - 2);
+    const letter = w.en[pos];
+    const blanks = `<div class="village-spell-clue">${html(w.en.slice(0, pos))}<span aria-label="missing letter">_</span>${html(w.en.slice(pos + 1))}</div>`;
+    const lower = ABC.map((x) => x.toLowerCase());
+    const similar = LOOK_ALIKE.find((group) => group.includes(letter)) || [];
+    return {
+      kind: 'look', say: w.en,
+      instruction: 'What letter is missing?', instructionJp: 'ぬけているもじはどれ？',
+      prompt: `<div class="village-clue">${pictureCard(w)}${blanks}</div>`,
+      choices: makeChoices(letter, similar, lower), answer: letter, big: true,
+      reveal: w.en, weak: weakWord(w)
+    };
+  }
+
+  // 6: Recognize a printed word from its picture, at the player's level.
+  function pictureWordStage(opts) {
+    const pool = villagePool(opts);
+    return shuffle(pool).slice(0, 12).map((w, i) => matchVocabulary(w, pool, opts, false, i >= 6));
+  }
+
+  // 7: Recall the full spelling, without letter tiles or autocomplete.
+  function spellIt(opts) {
+    const words = villagePool(opts).filter((w) => /^[a-z]{3,}$/.test(w.en));
+    return shuffle(words).slice(0, 12).sort((a, b) => a.en.length - b.en.length).map((w) => spellVocabulary(w, opts));
+  }
+
+  // 8 and Boss: cycle through different skills using a new word each time.
+  function wordMix(opts, boss = false) {
+    const pool = villagePool(opts);
+    const words = shuffle(pool.filter((w) => /^[a-z]{3,}$/.test(w.en))).slice(0, boss ? 16 : 12);
+    return words.map((w, i) => {
+      if (i % 4 === 0) return matchVocabulary(w, pool, opts, false, boss);
+      if (i % 4 === 1) return matchVocabulary(w, pool, opts, true, boss);
+      if (i % 4 === 2) return missingLetter(w, opts);
+      return boss ? spellVocabulary(w, opts) : matchVocabulary(w, pool, opts, true, true);
+    });
+  }
+
   window.RQ_STAGES = {
     v1: letterFriends,
     v2: soundMatch,
     v3: firstSounds,
     v4: buildWord,
-    v5: quickWords
-    // v6 Picture Words ... arrives in the next step
+    v5: quickWords,
+    v6: pictureWordStage,
+    v7: spellIt,
+    v8: wordMix,
+    vboss: (opts) => wordMix(opts, true)
   };
   window.RQStageHelpers = { shuffle, makeChoices, LETTER_SAY, ABC };
 })();

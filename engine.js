@@ -38,6 +38,13 @@
 
   function starsFor(mistakes) { return mistakes <= 1 ? 3 : mistakes <= 3 ? 2 : 1; }
 
+  function afterQuestion(callback, ms) {
+    const active = run, index = run.index;
+    return setTimeout(() => {
+      if (run === active && run.index === index && !$('screen-play').classList.contains('hidden')) callback();
+    }, ms);
+  }
+
   // ---------- start a stage ----------
   function start(regionId, stageId) {
     const region = window.RQ_REGIONS.find((r) => r.id === regionId);
@@ -53,8 +60,14 @@
       jpHints: st.settings.jpHints,
       level: (st.player && st.player.startLevel) || 'starter'
     });
+    if (!questions.length) {
+      APP.toast('No questions are available for this stage yet.');
+      return;
+    }
+    if (run) clearTimeout(run.flashTimer);
     run = { region, stage, questions, index: 0, mistakes: 0, missed: [], locked: false };
     document.documentElement.style.setProperty('--region-color', region.color);
+    $('screen-play').classList.toggle('village-boss', !!stage.boss);
     $('play-stage-name').textContent = (stage.boss ? '👑 ' : '') + stage.name;
     APP.show('screen-play');
     showQuestion();
@@ -77,9 +90,22 @@
     $('play-feedback').className = 'play-feedback';
 
     const canSay = q.kind === 'listen' && q.say;
-    $('btn-listen').classList.toggle('hidden', !canSay);
+    $('btn-listen').classList.toggle('hidden', !(canSay || q.canReplay));
 
-    if (q.type === 'build') {
+    if (q.type === 'spell') {
+      $('play-choices').className = 'play-choices spell';
+      $('play-choices').innerHTML = `
+        <form class="spell-form" novalidate>
+          <label for="spell-answer">Your answer${jp ? ' <small>こたえ</small>' : ''}</label>
+          <div class="spell-controls">
+            <input id="spell-answer" type="text" lang="en" inputmode="text" autocomplete="off"
+              autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="32"
+              enterkeyhint="done" aria-describedby="play-feedback">
+            <button class="btn btn-primary spell-check" type="submit">Check${jp ? ' <small>かくにん</small>' : ''}</button>
+          </div>
+        </form>
+        <button class="btn btn-primary spell-next hidden" type="button">Continue${jp ? ' <small>つぎへ</small>' : ''}</button>`;
+    } else if (q.type === 'build') {
       // Letter tiles: tap them in order to spell the word
       run.built = 0;
       $('play-choices').className = 'play-choices build';
@@ -114,7 +140,7 @@
     const card = document.querySelector('.play-card');
     card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop');
 
-    if (canSay) setTimeout(() => APP.speak(q.say), 350);
+    if (canSay) afterQuestion(() => APP.speak(q.say), 350);
   }
 
   function answer(btn) {
@@ -130,7 +156,7 @@
       $('play-feedback').textContent = run.missedThis ? 'OK! ⭕' : praise + ' ⭕';
       $('play-feedback').className = 'play-feedback good';
       if (q.sayOnCorrect) APP.speak(q.sayOnCorrect);
-      setTimeout(next, q.sayOnCorrect ? 1100 : run.missedThis ? 900 : 750);
+      afterQuestion(next, q.sayOnCorrect ? 1100 : run.missedThis ? 900 : 750);
     } else {
       // wrong: count ONE mistake per question, show the answer, then move on
       btn.classList.add('wrong');
@@ -142,7 +168,7 @@
       }
       run.locked = true;
       const right = [...document.querySelectorAll('.choice-btn')].find((b) => b.dataset.value === q.answer);
-      setTimeout(() => {
+      afterQuestion(() => {
         right.classList.add('show-answer');
         const shown = q.reveal || q.answer;
         if (q.flashMs) $('play-prompt').innerHTML = `<div class="prompt-word">${APP.escapeHTML(q.answer)}</div>`;
@@ -150,7 +176,7 @@
         $('play-feedback').className = 'play-feedback bad';
         if (q.say) APP.speak(q.say);
       }, 350);
-      setTimeout(next, 1900);
+      afterQuestion(next, 1900);
     }
   }
 
@@ -160,6 +186,34 @@
     run.missedThis = true;
     run.mistakes++;
     if (q.weak) run.missed.push(q.weak);
+  }
+  function checkSpelling(form) {
+    if (!run || run.locked) return;
+    const q = run.questions[run.index];
+    if (q.type !== 'spell') return;
+    const field = form.querySelector('input');
+    const normalize = (s) => s.normalize('NFKC').trim().toLowerCase();
+    const value = normalize(field.value);
+    const jp = S.get().settings.jpHints;
+    if (!value) {
+      $('play-feedback').textContent = 'Type your answer first.' + (jp ? ' こたえを入力してね。' : '');
+      field.focus();
+      return;
+    }
+    const correct = value === normalize(q.answer);
+    run.locked = true;
+    if (!correct) countMistake(q);
+    field.readOnly = true;
+    field.setAttribute('aria-invalid', String(!correct));
+    form.querySelector('.spell-check').disabled = true;
+    $('play-feedback').textContent = correct ? `Well done! ⭕ ${q.answer}`
+      : `Correct spelling: ${q.answer}` + (jp ? ' （正しいつづり）' : '');
+    $('play-feedback').className = 'play-feedback ' + (correct ? 'good' : 'bad');
+    beep(correct ? 'good' : 'bad');
+    if (q.say) APP.speak(q.say);
+    const proceed = $('play-choices').querySelector('.spell-next');
+    proceed.classList.remove('hidden');
+    proceed.focus({ preventScroll: true });
   }
   function buildTap(tile) {
     if (!run || run.locked) return;
@@ -183,7 +237,7 @@
         const praise = ['Great!', 'Nice spelling!', 'Good job!', 'Perfect!', 'You did it!'][Math.floor(Math.random() * 5)];
         $('play-feedback').textContent = (run.missedThis ? 'OK!' : praise) + ' ⭕ ' + q.answer;
         $('play-feedback').className = 'play-feedback good';
-        setTimeout(next, 1100);
+        afterQuestion(next, 1100);
       }
     } else {
       // wrong letter: shake, count one mistake for this word, then glow the right tile as a hint
@@ -222,7 +276,8 @@
 
     $('play-bar-fill').style.width = '100%';
     $('result-stage').textContent = (stage.boss ? '👑 ' : '') + stage.name;
-    $('result-title').innerHTML = stars === 3 ? 'Amazing! <small>すばらしい！</small>'
+    $('result-title').innerHTML = stage.boss ? 'Village Boss cleared! <small>村のボスクリア！</small>'
+      : stars === 3 ? 'Amazing! <small>すばらしい！</small>'
       : stars === 2 ? 'Great job! <small>よくできました！</small>'
       : 'Stage clear! <small>クリア！</small>';
     $('result-stars').innerHTML = [1, 2, 3].map((n) =>
@@ -246,6 +301,15 @@
   $('play-choices').onclick = (e) => {
     const b = e.target.closest('.choice-btn'); if (b) answer(b);
     const t = e.target.closest('.tile'); if (t && !t.disabled) buildTap(t);
+    if (e.target.closest('.spell-next') && run && run.locked) {
+      next();
+      $('spell-answer')?.focus({ preventScroll: true });
+    }
+  };
+  $('play-choices').onsubmit = (e) => {
+    if (!e.target.matches('.spell-form')) return;
+    e.preventDefault();
+    checkSpelling(e.target);
   };
   $('btn-listen').onclick = () => { const q = run && run.questions[run.index]; if (q && q.say) APP.speak(q.say); };
   $('btn-quit').onclick = async () => {
@@ -267,6 +331,7 @@
   document.addEventListener('keydown', (e) => {
     if ($('screen-play').classList.contains('hidden')) return;
     const q = run && run.questions[run.index];
+    if (!q || q.type === 'spell' || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
     if (q && q.type === 'build' && /^[a-z]$/i.test(e.key)) {   // PC: type the letters
       const key = e.key.toLowerCase();
       buildTap([...document.querySelectorAll('.tile:not(.used)')].find((t) => t.dataset.value === key) || null);

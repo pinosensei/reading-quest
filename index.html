@@ -6,7 +6,7 @@
   <title>Reading Quest</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=M+PLUS+Rounded+1c:wght@500;700;800&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=word-village">
 </head>
 <body>
 
@@ -122,7 +122,7 @@
       <div id="play-prompt" class="play-prompt"></div>
       <button id="btn-listen" class="listen-btn hidden">🔊 <span>Listen</span></button>
       <div id="play-choices" class="play-choices"></div>
-      <p id="play-feedback" class="play-feedback"></p>
+      <p id="play-feedback" class="play-feedback" aria-live="polite" aria-atomic="true"></p>
     </div>
   </section>
 
@@ -212,8 +212,8 @@
   <script src="content/regions.js"></script>
   <script src="content/words.js"></script>
   <script src="save.js"></script>
-  <script src="game.js"></script>
-  <script src="stages.js"></script>
-  <script src="engine.js"></script>
+  <script src="game.js?v=word-village"></script>
+  <script src="stages.js?v=word-village"></script>
+  <script src="engine.js?v=word-village"></script>
 </body>
 </html>

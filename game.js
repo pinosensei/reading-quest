@@ -277,7 +277,12 @@
   $('stage-list').onclick = (e) => {
     const b = e.target.closest('.stage-card'); if (!b) return;
     const i = +b.dataset.index;
-    if (!isStageOpen(currentRegion, i)) { toast('Clear the stage before this one first! まえのステージをクリアしよう！'); return; }
+    if (!isStageOpen(currentRegion, i)) {
+      const stage = currentRegion.stages[i];
+      toast(stage.boss ? `Collect ${stage.needStars} stars in Word Village! ことばの村で星を${stage.needStars}こあつめよう！`
+        : 'Clear the stage before this one first! まえのステージをクリアしよう！');
+      return;
+    }
     window.RQPlay.start(currentRegion.id, currentRegion.stages[i].id);
   };
   $('btn-back-map').onclick = () => openMap();
